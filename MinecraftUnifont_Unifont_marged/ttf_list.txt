@@ -1,0 +1,6 @@
+MinecraftUnifont_Unifont_marged\plane_00.ttf
+MinecraftUnifont_Unifont_marged\plane_01.ttf
+MinecraftUnifont_Unifont_marged\plane_02.ttf
+MinecraftUnifont_Unifont_marged\plane_03.ttf
+MinecraftUnifont_Unifont_marged\plane_14.ttf
+MinecraftUnifont_Unifont_marged\plane_15.ttf

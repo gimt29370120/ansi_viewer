@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ANSI 檢視器</title>
+  <style>
+    /* ==========================================
+       1. 在此設定同級目錄的字體檔案 (優先序由上而下)
+       ========================================== */
+    
+    /* Plane 00：基本多文種平面 (BMP - 常用中英文、符號) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_00.ttf') format('truetype');
+      unicode-range: U+0000-FFFF;
+    }
+
+    /* Plane 01：第一輔助平面 (SMP - 表情符號 Emoji、古文字、數學符號) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_01.ttf') format('truetype');
+      unicode-range: U+10000-1FFFF;
+    }
+
+    /* Plane 02：第二輔助平面 (SIP - 中日韓漢字擴充區 B~F 等罕見字) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_02.ttf') format('truetype');
+      unicode-range: U+20000-2FFFF;
+    }
+
+    /* Plane 03：第三輔助平面 (TIP - 中日韓漢字擴充區 G~I、甲骨文等) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_03.ttf') format('truetype');
+      unicode-range: U+30000-3FFFF;
+    }
+
+    /* Plane 14 (十六進位為 E)：特別用途補充平面 (SSP - 標籤字元、變體選擇器) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_14.ttf') format('truetype');
+      unicode-range: U+E0000-EFFFF;
+    }
+
+    /* Plane 15 (十六進位為 F)：私人使用區 A (PUA-A - 自造字、特殊圖示) */
+    @font-face {
+      font-family: 'MinecraftUnifont';
+      src: url('./MinecraftUnifont_Unifont_marged/plane_15.ttf') format('truetype');
+      unicode-range: U+F0000-FFFFF;
+    }
+
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_00.ttf') format('truetype');
+      unicode-range: U+0000-FFFF;
+    }
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_01.ttf') format('truetype');
+      unicode-range: U+10000-1FFFF;
+    }
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_02.ttf') format('truetype');
+      unicode-range: U+20000-2FFFF;
+    }
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_03.ttf') format('truetype');
+      unicode-range: U+30000-3FFFF;
+    }
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_14.ttf') format('truetype');
+      unicode-range: U+E0000-EFFFF;
+    }
+    @font-face {
+      font-family: 'MinecraftUnifontJP';
+      src: url('./MinecraftUnifontJP_Unifont_marged/plane_15.ttf') format('truetype');
+      unicode-range: U+F0000-FFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100vh;
+      background-color: #181818;
+      color: #d4d4d4;
+    }
+
+    body {
+      padding: 20px;
+      transition: background-color 0.15s ease;
+    }
+
+    /* 拖曳檔案進視窗時的微幅視覺回饋 */
+    body.drag-over {
+      background-color: #252526;
+      outline: 2px dashed #569cd6;
+      outline-offset: -10px;
+    }
+
+    /* ==========================================
+       2. 唯一的文字顯示區塊 (支援非等寬字體)
+       ========================================== */
+    #viewer {
+      font-family: 'MinecraftUnifont', 'MinecraftUnifontJP', sans-serif;
+      font-size: calc(32px / var(--dpr));//16或32
+      line-height: 1;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: calc(100vh - 40px);
+      /* 關閉字型平滑與抗鋸齒 */
+      -webkit-font-smoothing: none;
+      -moz-osx-font-smoothing: grayscale;
+      font-smooth: never;
+      
+      /* 關閉自動字距微調與連字，避免像素錯位 */
+      font-kerning: none;
+      font-variant-ligatures: none;
+      text-rendering: optimizeSpeed;
+    }
+
+    /* 尚未載入檔案時的提示狀態可點擊 */
+    #viewer.empty {
+      cursor: pointer;
+      color: #888888;
+    }
+    #viewer.empty:hover {
+      color: #cccccc;
+    }
+
+    /* 隱藏的檔案選擇器，不佔用任何畫面空間 */
+    #fileInput {
+      display: none;
+    }
+  </style>
+  <script>
+    // 自動偵測螢幕縮放倍率（例如 125% 時 devicePixelRatio 為 1.25）
+    document.documentElement.style.setProperty('--dpr', window.devicePixelRatio);
+    window.addEventListener('resize', () => {
+      document.documentElement.style.setProperty('--dpr', window.devicePixelRatio);
+    });
+  </script>
+</head>
+<body>
+  <input type="file" id="fileInput">
+  <div id="viewer" class="empty">載入中...</div>
+
+  <script>
+    const ANSI_16 = [
+      '#000000', '#aa0000', '#00aa00', '#aa5500', '#0000aa', '#aa00aa', '#00aaaa', '#aaaaaa',
+      '#555555', '#ff5555', '#55ff55', '#ffff55', '#5555ff', '#ff55ff', '#55ffff', '#ffffff'
+    ];
+
+    function get256Color(n) {
+      if (n < 16) return ANSI_16[n];
+      if (n < 232) {
+        const idx = n - 16;
+        const r = Math.floor(idx / 36);
+        const g = Math.floor((idx % 36) / 6);
+        const b = idx % 6;
+        const toHex = v => (v === 0 ? 0 : v * 40 + 55).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      }
+      const gray = ((n - 232) * 10 + 8).toString(16).padStart(2, '0');
+      return `#${gray}${gray}${gray}`;
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function parseAnsiToHtml(text) {
+      let state = {
+        fg: null, bg: null,
+        bold: false, italic: false, underline: false, strike: false, inverse: false
+      };
+
+      const regex = /(\x1b\[[0-9;?]*[A-Za-z])/g;
+      const parts = text.split(regex);
+      let html = '';
+
+      for (const part of parts) {
+        if (!part) continue;
+
+        if (part.startsWith('\x1b[')) {
+          if (part.endsWith('m')) {
+            const rawCodes = part.slice(2, -1);
+            const codes = rawCodes === '' ? [0] : rawCodes.split(';').map(Number);
+
+            for (let i = 0; i < codes.length; i++) {
+              const code = codes[i];
+
+              if (code === 0) {
+                state = { fg: null, bg: null, bold: false, italic: false, underline: false, strike: false, inverse: false };
+              } else if (code === 1) {
+                state.bold = true;
+              } else if (code === 3) {
+                state.italic = true;
+              } else if (code === 4) {
+                state.underline = true;
+              } else if (code === 7) {
+                state.inverse = true;
+              } else if (code === 9) {
+                state.strike = true;
+              } else if (code === 22) {
+                state.bold = false;
+              } else if (code === 23) {
+                state.italic = false;
+              } else if (code === 24) {
+                state.underline = false;
+              } else if (code === 27) {
+                state.inverse = false;
+              } else if (code === 29) {
+                state.strike = false;
+              } else if (code >= 30 && code <= 37) {
+                state.fg = ANSI_16[code - 30];
+              } else if (code === 39) {
+                state.fg = null;
+              } else if (code >= 40 && code <= 47) {
+                state.bg = ANSI_16[code - 40];
+              } else if (code === 49) {
+                state.bg = null;
+              } else if (code >= 90 && code <= 97) {
+                state.fg = ANSI_16[code - 90 + 8];
+              } else if (code >= 100 && code <= 107) {
+                state.bg = ANSI_16[code - 100 + 8];
+              } else if (code === 38 || code === 48) {
+                const isFg = (code === 38);
+                const mode = codes[i + 1];
+                if (mode === 5 && codes[i + 2] !== undefined) {
+                  const color = get256Color(codes[i + 2]);
+                  if (isFg) state.fg = color; else state.bg = color;
+                  i += 2;
+                } else if (mode === 2 && codes[i + 4] !== undefined) {
+                  const r = codes[i + 2], g = codes[i + 3], b = codes[i + 4];
+                  const color = `rgb(${r},${g},${b})`;
+                  if (isFg) state.fg = color; else state.bg = color;
+                  i += 4;
+                }
+              }
+            }
+          }
+          continue;
+        }
+
+        const styles = [];
+        let fg = state.fg;
+        let bg = state.bg;
+
+        if (state.inverse) {
+          const temp = fg || '#d4d4d4';
+          fg = bg || '#181818';
+          bg = temp;
+        }
+
+        if (fg) styles.push(`color:${fg}`);
+        if (bg) styles.push(`background-color:${bg}`);
+        if (state.bold) styles.push('font-weight:bold');
+        if (state.italic) styles.push('font-style:italic');
+
+        const decorations = [];
+        if (state.underline) decorations.push('underline');
+        if (state.strike) decorations.push('line-through');
+        if (decorations.length > 0) {
+          styles.push(`text-decoration:${decorations.join(' ')}`);
+        }
+
+        const escaped = escapeHtml(part);
+        if (styles.length > 0) {
+          html += `<span style="${styles.join(';')}">${escaped}</span>`;
+        } else {
+          html += escaped;
+        }
+      }
+
+      return html;
+    }
+
+    const viewer = document.getElementById('viewer');
+    const fileInput = document.getElementById('fileInput');
+
+    // 渲染文字並更新狀態
+    function renderContent(text, fileName = '') {
+      viewer.classList.remove('empty');
+      viewer.innerHTML = parseAnsiToHtml(text);
+      if (fileName) {
+        document.title = `${fileName} - ANSI 檢視器`;
+      }
+    }
+
+    // 讀取本機上傳/拖曳的 File 物件
+    function handleLocalFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        renderContent(e.target.result, file.name);
+      };
+      reader.onerror = () => {
+        viewer.textContent = `讀取本地檔案「${file.name}」時發生錯誤。`;
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    // 1. 檔案選擇器變更事件
+    fileInput.addEventListener('change', (e) => {
+      handleLocalFile(e.target.files[0]);
+      fileInput.value = ''; // 清空以允許重複選擇同一檔案
+    });
+
+    // 2. 點擊空畫面或雙擊文字區開啟選檔視窗
+    viewer.addEventListener('click', () => {
+      if (viewer.classList.contains('empty')) {
+        fileInput.click();
+      }
+    });
+    viewer.addEventListener('dblclick', () => {
+      fileInput.click();
+    });
+
+    // 3. 支援 Ctrl+O / Cmd+O 快捷鍵開啟檔案
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    // 4. 全視窗拖曳上傳 (Drag & Drop)
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      document.body.classList.add('drag-over');
+    });
+    window.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget === null) {
+        document.body.classList.remove('drag-over');
+      }
+    });
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      document.body.classList.remove('drag-over');
+      if (e.dataTransfer.files.length > 0) {
+        handleLocalFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // 5. 初始化：檢查網址參數 ?file=...
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const file = params.get('file');
+
+      if (!file) {
+        viewer.textContent = '點擊此處選擇檔案，或直接將檔案拖曳至此視窗中檢視。\n（亦支援網址參數 ?file=檔名）';
+        return;
+      }
+
+      try {
+        const response = await fetch(file);
+        if (!response.ok) {
+          throw new Error(`HTTP 錯誤 (${response.status})`);
+        }
+        const text = await response.text();
+        renderContent(text, file);
+      } catch (err) {
+        viewer.textContent = `無法透過網址讀取「${file}」：${err.message}\n\n您可以直接「點擊此處」手動選取檔案，或將檔案拖曳進視窗中開啟。`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
